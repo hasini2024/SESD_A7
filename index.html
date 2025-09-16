@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Banking Application</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .accounts {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        .account {
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+            padding: 20px;
+            width: 48%;
+        }
+        .account h2 {
+            margin-top: 0;
+            color: #34495e;
+        }
+        .balance {
+            font-size: 1.2em;
+            margin-bottom: 15px;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 4px 4px 8px 0;
+            transition: background-color 0.2s ease;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        #notifications {
+            background-color: #ecf0f1;
+            border: 1px solid #bdc3c7;
+            padding: 10px;
+            height: 200px;
+            overflow-y: auto;
+            border-radius: 6px;
+        }
+        .actions {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Banking Application</h1>
+    <div class="container">
+        <div class="accounts">
+            <div class="account" id="savingsAccount">
+                <h2>Savings Account (Alice)</h2>
+                <div class="balance">Balance: $<span id="savingsBalance">1000.00</span></div>
+                <button onclick="deposit(savings, 200)">Deposit $200</button>
+                <button onclick="withdraw(savings, 100)">Withdraw $100</button>
+                <button onclick="applyInterest(savings)">Apply Interest</button>
+            </div>
+            <div class="account" id="currentAccount">
+                <h2>Current Account (Bob)</h2>
+                <div class="balance">Balance: $<span id="currentBalance">500.00</span></div>
+                <button onclick="deposit(current, 150)">Deposit $150</button>
+                <button onclick="withdraw(current, 50)">Withdraw $50</button>
+                <button onclick="applyInterest(current)">Apply Interest</button>
+            </div>
+        </div>
+        <div class="actions">
+            <button onclick="transfer(savings, current, 150)">Transfer $150 from Alice to Bob</button>
+            <button onclick="undoLast()">Undo Last Action</button>
+        </div>
+        <h3>Notifications:</h3>
+        <div id="notifications"></div>
+    </div>
+
+    <script>
+        // Observer Pattern
+        class Customer {
+            constructor(name) {
+                this.name = name;
+            }
+            notify(message) {
+                const notif = document.getElementById("notifications");
+                notif.innerHTML += ${this.name}: ${message}<br>;
+                notif.scrollTop = notif.scrollHeight;
+            }
+        }
+
+        // Strategy Pattern
+        class InterestStrategy {
+            calculate(balance) { return 0; }
+        }
+        class SavingsInterest extends InterestStrategy {
+            calculate(balance) { return balance * 0.05; }
+        }
+        class FDInterest extends InterestStrategy {
+            calculate(balance) { return balance * 0.07; }
+        }
+        class CurrentInterest extends InterestStrategy {
+            calculate(balance) { return 0; }
+        }
+
+        // Account Class with Encapsulation
+        class Account {
+            constructor(id, name, balance, interestStrategy) {
+                this.id = id;
+                this.name = name;
+                this._balance = balance;
+                this.interestStrategy = interestStrategy;
+                this.customers = [];
+            }
+            get balance() {
+                return this._balance;
+            }
+            attach(customer) {
+                this.customers.push(customer);
+            }
+            notify(message) {
+                this.customers.forEach(customer => customer.notify(message));
+            }
+            deposit(amount) {
+                if (amount > 0) {
+                    this._balance += amount;
+                    this.notify(Deposited $${amount}. New balance: $${this._balance.toFixed(2)});
+                    return true;
+                }
+                return false;
+            }
+            withdraw(amount) {
+                if (amount > 0 && this._balance >= amount) {
+                    this._balance -= amount;
+                    this.notify(Withdrew $${amount}. New balance: $${this._balance.toFixed(2)});
+                    return true;
+                }
+                return false;
+            }
+            calculateInterest() {
+                let interest = this.interestStrategy.calculate(this._balance);
+                this._balance += interest;
+                this.notify(Interest applied: $${interest.toFixed(2)}. New balance: $${this._balance.toFixed(2)});
+            }
+        }
+
+        class SavingsAccount extends Account {
+            constructor(id, name, balance) {
+                super(id, name, balance, new SavingsInterest());
+            }
+        }
+        class FDAccount extends Account {
+            constructor(id, name, balance) {
+                super(id, name, balance, new FDInterest());
+            }
+        }
+        class CurrentAccount extends Account {
+            constructor(id, name, balance) {
+                super(id, name, balance, new CurrentInterest());
+            }
+        }
+
+        // Command Pattern
+        class Command {
+            execute() {}
+            undo() {}
+        }
+        class DepositCommand extends Command {
+            constructor(account, amount) {
+                super();
+                this.account = account;
+                this.amount = amount;
+            }
+            execute() {
+                return this.account.deposit(this.amount);
+            }
+            undo() {
+                this.account.withdraw(this.amount);
+            }
+        }
+        class WithdrawCommand extends Command {
+            constructor(account, amount) {
+                super();
+                this.account = account;
+                this.amount = amount;
+            }
+            execute() {
+                return this.account.withdraw(this.amount);
+            }
+            undo() {
+                this.account.deposit(this.amount);
+            }
+        }
+        class TransferCommand extends Command {
+            constructor(fromAccount, toAccount, amount) {
+                super();
+                this.fromAccount = fromAccount;
+                this.toAccount = toAccount;
+                this.amount = amount;
+            }
+            execute() {
+                let result = this.fromAccount.withdraw(this.amount);
+                if (result) {
+                    this.toAccount.deposit(this.amount);
+                }
+                return result;
+            }
+            undo() {
+                let result = this.toAccount.withdraw(this.amount);
+                if (result) {
+                    this.fromAccount.deposit(this.amount);
+                }
+            }
+        }
+
+        // Setup
+        const savings = new SavingsAccount(1, "Alice", 1000);
+        const current = new CurrentAccount(2, "Bob", 500);
+        const customer1 = new Customer("Alice");
+        const customer2 = new Customer("Bob");
+        savings.attach(customer1);
+        current.attach(customer2);
+
+        const commands = [];
+
+        // UI Functions
+        function updateBalances() {
+            document.getElementById("savingsBalance").innerText = savings.balance.toFixed(2);
+            document.getElementById("currentBalance").innerText = current.balance.toFixed(2);
+        }
+
+        function deposit(account, amount) {
+            const cmd = new DepositCommand(account, amount);
+            if (cmd.execute()) {
+                commands.push(cmd);
+                updateBalances();
+            }
+        }
+
+        function withdraw(account, amount) {
+            const cmd = new WithdrawCommand(account, amount);
+            if (cmd.execute()) {
+                commands.push(cmd);
+                updateBalances();
+            }
+        }
+
+        function transfer(fromAccount, toAccount, amount) {
+            const cmd = new TransferCommand(fromAccount, toAccount, amount);
+            if (cmd.execute()) {
+                commands.push(cmd);
+                updateBalances();
+            }
+        }
+
+        function applyInterest(account) {
+            account.calculateInterest();
+            updateBalances();
+        }
+
+        function undoLast() {
+            const cmd = commands.pop();
+            if (cmd) {
+                cmd.undo();
+                updateBalances();
+            }
+        }
+    </script>
+</body>
+</html>
